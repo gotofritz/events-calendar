@@ -1,53 +1,64 @@
-import Link from "next/link";
+import { api } from "~/trpc/server";
 
-import { LatestPost } from "~/app/_components/post";
-import { api, HydrateClient } from "~/trpc/server";
-
-export default async function Home() {
-  const hello = await api.post.hello({ text: "from tRPC" });
-
-  void api.post.getLatest.prefetch();
+export default async function HomePage() {
+  // Server-side tRPC calls - using our new routers
+  const events = await api.events.getAll();
+  const venues = await api.venues.getAll();
 
   return (
-    <HydrateClient>
-      <main className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-b from-[#2e026d] to-[#15162c] text-white">
-        <div className="container flex flex-col items-center justify-center gap-12 px-4 py-16">
-          <h1 className="text-5xl font-extrabold tracking-tight sm:text-[5rem]">
-            Create <span className="text-[hsl(280,100%,70%)]">T3</span> App
-          </h1>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:gap-8">
-            <Link
-              className="flex max-w-xs flex-col gap-4 rounded-xl bg-white/10 p-4 hover:bg-white/20"
-              href="https://create.t3.gg/en/usage/first-steps"
-              target="_blank"
-            >
-              <h3 className="text-2xl font-bold">First Steps →</h3>
-              <div className="text-lg">
-                Just the basics - Everything you need to know to set up your
-                database and authentication.
-              </div>
-            </Link>
-            <Link
-              className="flex max-w-xs flex-col gap-4 rounded-xl bg-white/10 p-4 hover:bg-white/20"
-              href="https://create.t3.gg/en/introduction"
-              target="_blank"
-            >
-              <h3 className="text-2xl font-bold">Documentation →</h3>
-              <div className="text-lg">
-                Learn more about Create T3 App, the libraries it uses, and how
-                to deploy it.
-              </div>
-            </Link>
-          </div>
-          <div className="flex flex-col items-center gap-2">
-            <p className="text-2xl text-white">
-              {hello ? hello.greeting : "Loading tRPC query..."}
-            </p>
-          </div>
+    <main className="container mx-auto px-4 py-8">
+      <h1 className="mb-8 text-4xl font-bold">Events Calendar</h1>
 
-          <LatestPost />
+      <div className="grid gap-8 lg:grid-cols-2">
+        <div>
+          <h2 className="mb-4 text-2xl font-semibold">
+            Events ({events.length})
+          </h2>
+          <div className="space-y-4">
+            {events.map((event) => (
+              <div key={event.id} className="rounded-lg border p-4">
+                <h3 className="font-semibold">{event.title}</h3>
+                <p className="text-sm text-gray-600">{event.description}</p>
+                <p className="text-sm">
+                  <strong>Venue:</strong> {event.venue.name}
+                </p>
+                <p className="text-sm">
+                  <strong>Date:</strong> {event.startTime.toLocaleDateString()}
+                </p>
+                <p className="text-sm">
+                  <strong>Price:</strong>{" "}
+                  {event.price === 0 ? "Free" : `€${event.price}`}
+                </p>
+              </div>
+            ))}
+          </div>
         </div>
-      </main>
-    </HydrateClient>
+
+        <div>
+          <h2 className="mb-4 text-2xl font-semibold">
+            Venues ({venues.length})
+          </h2>
+          <div className="space-y-4">
+            {venues.map((venue) => (
+              <div key={venue.id} className="rounded-lg border p-4">
+                <h3 className="font-semibold">{venue.name}</h3>
+                <p className="text-sm text-gray-600">{venue.description}</p>
+                <p className="text-sm">
+                  <strong>Location:</strong> {venue.address}, {venue.city}
+                </p>
+                <p className="text-sm">
+                  <strong>Type:</strong> {venue.venueType}
+                </p>
+                {venue.capacity && (
+                  <p className="text-sm">
+                    <strong>Capacity:</strong> {venue.capacity}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </main>
   );
 }
