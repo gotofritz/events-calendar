@@ -1,0 +1,91 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Event {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  slug        String   @unique
+
+  // Venue (required)
+  venue       Venue    @relation(fields: [venueId], references: [id])
+  venueId     String
+
+  // Timing (all times in UTC)
+  startTime   DateTime
+  endTime     DateTime
+
+  // Pricing (in euros, 0 for free events)
+  price       Float    @default(0)
+
+  // Links
+  websiteUrl  String?
+
+  // Status
+  status      EventStatus @default(PUBLISHED)
+
+  // Timestamps
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([startTime])
+  @@index([venueId])
+  @@index([slug])
+}
+
+model Venue {
+  id          String @id @default(cuid())
+  name        String
+  slug        String @unique
+  address     String
+  city        String
+  postalCode  String?
+  coordinates String? // "lat,lng"
+
+  // Venue details
+  capacity    Int?
+  venueType   VenueType @default(OTHER)
+  description String?
+
+  // Contact
+  phone       String?
+  email       String?
+  website     String?
+
+  // Relations
+  events      Event[]
+
+  // Timestamps
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([city])
+}
+
+// Enums
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  CANCELLED
+  POSTPONED
+}
+
+enum VenueType {
+  THEATER
+  CONCERT_HALL
+  CLUB
+  BAR
+  RESTAURANT
+  OUTDOOR
+  SPORTS_VENUE
+  COMMUNITY_CENTER
+  GALLERY
+  MUSEUM
+  OTHER
+}
