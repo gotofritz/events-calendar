@@ -2,17 +2,43 @@ import { z } from "zod";
 import { createTRPCRouter, publicProcedure } from "~/server/api/trpc";
 
 export const eventsRouter = createTRPCRouter({
-  // Get all events
-  getAll: publicProcedure.query(async ({ ctx }) => {
-    return ctx.db.event.findMany({
-      include: {
-        venue: true, // Include venue details
-      },
-      orderBy: {
-        startTime: "asc",
-      },
-    });
-  }),
+  // Get all events with optional filtering
+  getAll: publicProcedure
+    .input(
+      z
+        .object({
+          tagSlugs: z.array(z.string()).optional(),
+          startDate: z.date().optional(),
+          endDate: z.date().optional(),
+        })
+        .optional(),
+    )
+    .query(async ({ ctx, input }) => {
+      const { tagSlugs, startDate, endDate } = input || {};
+
+      return ctx.db.event.findMany({
+        where: {
+          status: "PUBLISHED",
+          ...(startDate && { startTime: { gte: startDate } }),
+          ...(endDate && { startTime: { lte: endDate } }),
+          ...(tagSlugs &&
+            tagSlugs.length > 0 && {
+              tags: {
+                some: {
+                  slug: { in: tagSlugs },
+                },
+              },
+            }),
+        },
+        include: {
+          venue: true,
+          tags: true,
+        },
+        orderBy: {
+          startTime: "asc",
+        },
+      });
+    }),
 
   // Get event by ID
   getById: publicProcedure
@@ -22,6 +48,7 @@ export const eventsRouter = createTRPCRouter({
         where: { id: input.id },
         include: {
           venue: true,
+          tags: true,
         },
       });
     }),
@@ -34,6 +61,7 @@ export const eventsRouter = createTRPCRouter({
         where: { slug: input.slug },
         include: {
           venue: true,
+          tags: true,
         },
       });
     }),
@@ -54,6 +82,7 @@ export const eventsRouter = createTRPCRouter({
       },
       include: {
         venue: true,
+        tags: true,
       },
       orderBy: {
         startTime: "asc",
@@ -77,13 +106,24 @@ export const eventsRouter = createTRPCRouter({
         status: z
           .enum(["DRAFT", "PUBLISHED", "CANCELLED", "POSTPONED"])
           .default("PUBLISHED"),
+        tagIds: z.array(z.string()).optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      const { tagIds, ...eventData } = input;
+
       return ctx.db.event.create({
-        data: input,
+        data: {
+          ...eventData,
+          ...(tagIds && {
+            tags: {
+              connect: tagIds.map((id) => ({ id })),
+            },
+          }),
+        },
         include: {
           venue: true,
+          tags: true,
         },
       });
     }),

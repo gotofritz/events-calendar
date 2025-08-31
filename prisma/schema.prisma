@@ -21,6 +21,9 @@ model Event {
   startTime   DateTime
   endTime     DateTime
 
+  // Tags (many-to-many)
+  tags        EventTag[]
+
   // Pricing (in euros, 0 for free events)
   price       Float    @default(0)
 
@@ -66,6 +69,27 @@ model Venue {
   updatedAt   DateTime @updatedAt
 
   @@index([city])
+}
+
+model EventTag {
+  id          String @id @default(cuid())
+  name        String @unique // "Music", "Rock", "Indie", "Concert", "Outdoor"
+  slug        String @unique // "music", "rock", "indie", "concert", "outdoor"
+  description String?
+  color       String? // Hex color for UI theming
+
+  // Hierarchy support (optional - for category-like behavior)
+  parentId    String?
+  parent      EventTag? @relation("TagHierarchy", fields: [parentId], references: [id])
+  children    EventTag[] @relation("TagHierarchy")
+
+  // Relations
+  events      Event[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([parentId])
 }
 
 // Enums

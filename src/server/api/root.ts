@@ -1,4 +1,5 @@
 import { eventsRouter } from "~/server/api/routers/events";
+import { tagsRouter } from "~/server/api/routers/tags";
 import { venuesRouter } from "~/server/api/routers/venues";
 import { createCallerFactory, createTRPCRouter } from "~/server/api/trpc";
 
@@ -10,6 +11,7 @@ import { createCallerFactory, createTRPCRouter } from "~/server/api/trpc";
 export const appRouter = createTRPCRouter({
   events: eventsRouter,
   venues: venuesRouter,
+  tags: tagsRouter,
 });
 
 // export type definition of API
