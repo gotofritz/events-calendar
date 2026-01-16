@@ -1,14 +1,8 @@
 import { api } from "~/trpc/server";
+import { formatVenueType } from "~/utils/format";
 
 export default async function VenuesPage() {
   const venues = await api.venues.getAll();
-
-  const formatVenueType = (type: string) => {
-    return type
-      .replace(/_/g, " ")
-      .toLowerCase()
-      .replace(/\b\w/g, (l) => l.toUpperCase());
-  };
 
   return (
     <div className="container mx-auto px-4 py-8">

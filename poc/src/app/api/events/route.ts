@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { createCaller } from "~/server/api/root";
 import { createTRPCContext } from "~/server/api/trpc";
+import { createSlug } from "~/utils/format";
 
 export async function GET(request: NextRequest) {
   try {
@@ -87,7 +88,7 @@ export async function POST(request: NextRequest) {
     // Convert date strings to Date objects
     const eventData = {
       title,
-      slug: body.slug || title.toLowerCase().replace(/\s+/g, "-"),
+      slug: body.slug || createSlug(title), // Use utility function
       description: body.description,
       venueId,
       startTime: new Date(startTime),

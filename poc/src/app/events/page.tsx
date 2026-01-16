@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { api } from "~/trpc/server";
+import { formatDate, formatPrice } from "~/utils/format";
 
 type Props = {
   searchParams: { tags?: string };
@@ -15,21 +16,6 @@ export default async function EventsPage({ searchParams }: Props) {
 
   // Fetch all tags for the filter
   const allTags = await api.tags.getAll();
-
-  const formatDate = (date: Date) => {
-    return new Intl.DateTimeFormat("en-US", {
-      weekday: "long",
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(date);
-  };
-
-  const formatPrice = (price: number) => {
-    return price === 0 ? "Free" : `€${price.toFixed(2)}`;
-  };
 
   const createFilterUrl = (tagSlug: string) => {
     const currentTags = new Set(selectedTags);

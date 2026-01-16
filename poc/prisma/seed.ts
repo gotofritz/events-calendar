@@ -165,11 +165,24 @@ async function main() {
   console.log(`✅ Seeded venues, tags, and events with relationships`);
 }
 
+// Check if we're running in a test environment
+const isTestEnvironment =
+  process.env.NODE_ENV === "test" || process.env.VITEST === "true";
+
 void main()
   .catch((e) => {
     console.error(e);
-    process.exit(1);
+    if (!isTestEnvironment) {
+      // Only exit in non-test environments
+      process.exit(1);
+    } else {
+      // In test environments, just throw the error instead of exiting
+      throw e;
+    }
   })
   .finally(() => {
     void prisma.$disconnect();
   });
+
+// Export main function for programmatic use in tests
+export { main };

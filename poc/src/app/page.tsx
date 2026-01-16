@@ -1,10 +1,17 @@
 import Link from "next/link";
 import { api } from "~/trpc/server";
+import { formatPrice } from "~/utils/format";
 
 export default async function HomePage() {
   // Get some upcoming events for the homepage preview
   const upcomingEvents = await api.events.getUpcoming();
   const venues = await api.venues.getAll();
+
+  const avgPrice =
+    upcomingEvents.length > 0
+      ? upcomingEvents.reduce((sum, e) => sum + e.price, 0) /
+        upcomingEvents.length
+      : 0;
 
   return (
     <div className="container mx-auto px-4 py-8">
@@ -71,9 +78,7 @@ export default async function HomePage() {
 
         <div className="rounded-lg bg-orange-50 p-6 text-center">
           <div className="text-3xl font-bold text-orange-600">
-            €
-            {upcomingEvents.reduce((avg, e) => avg + e.price, 0) /
-              upcomingEvents.length || 0}
+            {formatPrice(avgPrice, { showFree: false })}
           </div>
           <div className="text-sm text-orange-800">Avg. Price</div>
         </div>
