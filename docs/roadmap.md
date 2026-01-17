@@ -2,7 +2,7 @@
 
 ## **Problem Statement**
 
-Create a **distributed calendar application** that continuously scrapes public events from multiple web sources, normalizes and stores them, and displays them in real-time via a reactive web interface.
+Create a **distributed calendar application** that continuously scrapes > 20 public events from multiple web sources, normalizes and stores them, and displays them in real-time via a reactive web interface.
 
 **Key Requirements:**
 
@@ -10,13 +10,6 @@ Create a **distributed calendar application** that continuously scrapes public e
 - Handling evolving event schemas and concurrent writes
 - Responsive frontend with live updates
 - Shared validation logic to prevent data inconsistencies between backend and frontend
-
-**Success Criteria / KPIs:**
-
-- Event data visible in UI within **30 seconds** of scraping
-- Event duplication rate < 0.1%
-- Scraper failure detection and retry within **5 minutes**
-- Frontend response time < 200ms for incremental updates
 
 ---
 
@@ -36,7 +29,7 @@ Create a **distributed calendar application** that continuously scrapes public e
 | Playwright | Scrape static & dynamic event pages; handle JS-heavy websites |
 | dlt        | Normalize, deduplicate, manage evolving schemas               |
 | Postgres   | Durable storage; concurrent writes; historical queries        |
-| Starlette  | Async API; SSE streaming; exposes JSON Schema for validation  |
+| Starlette  | Async API; SSE streaming (event data + image paths); exposes JSON Schema for validation  |
 | Svelte SPA | Reactive calendar UI; live updates; client-side validation    |
 
 **Visual Suggestion:** Include a **flow diagram** showing scraper branching, ingestion, and streaming to the frontend for clarity.
@@ -94,7 +87,7 @@ Create a **distributed calendar application** that continuously scrapes public e
 
 **Postgres:** Central storage for normalized events. Supports concurrent writes, historical queries, and OLTP workloads. Separate schemas for event and metadata reduce contention.
 
-**Starlette:** Async backend API serving event data in real-time via SSE. Exposes JSON Schema for frontend validation to ensure type safety.
+**Starlette:** Async backend API serving event data and image paths in real-time via SSE. Exposes JSON Schema for frontend validation to ensure type safety.
 
 **Svelte SPA:** Reactive UI that consumes live updates, validates events client-side with JSON Schema, and displays events in an interactive calendar.
 
@@ -130,15 +123,18 @@ Create a **distributed calendar application** that continuously scrapes public e
 
 - Deploy Postgres + Prefect via Docker
 - Single Playwright scraper for one source
+  - Integrate **playwright-stealth** for basic anti-bot countermeasures
 - Normalize data with dlt
-- **Goal:** Validate end-to-end data ingestion and schema normalization
+  - Implement **deduplication strategy** using composite keys (e.g., `hash(source_id, start_time, normalized_title)`)
+- **Goal:** Validate end-to-end data ingestion, deduplication, and schema normalization
 
 **Phase 2: API Layer**
 
 - Set up Starlette server
 - Define msgspec models reflecting database schema
+- Implement a **dynamic schema discovery endpoint** to expose evolving schema fields to the frontend
 - Create `GET /events` endpoint for streaming
-- **Goal:** Type-safe, high-performance API access
+- **Goal:** Type-safe, high-performance API access with schema evolution support
 
 **Phase 3: User Interface MVP**
 
@@ -150,14 +146,14 @@ Create a **distributed calendar application** that continuously scrapes public e
 **Phase 4: Orchestration & Resilience**
 
 - Wrap scrapers in Prefect flows
-- Anti-blocking: proxy rotation and browser fingerprint management
-- Advanced deduplication using composite keys and fuzzy matching
+- Enhanced Anti-blocking: proxy rotation and advanced browser fingerprint management
 - Logging, monitoring, and alerting
 - **Goal:** Automated, resilient data pipeline
 
 **Phase 5: Real-Time Streaming & UI Polish**
 
-- Upgrade API to Server-Sent Events (SSE)
+- Upgrade API to **Server-Sent Events (SSE)** to deliver real-time event data and image paths
+  - Frontend implementation using **browser's `fetch()` API and `ReadableStream`** to process the SSE stream in real-time
 - Enhance calendar UI with incremental updates and filtering
 - Add more scrapers for additional sources
 - **Goal:** Fully featured, responsive calendar with continuous updates
@@ -167,6 +163,7 @@ Create a **distributed calendar application** that continuously scrapes public e
 ## **Testing, Monitoring & Maintenance**
 
 - **Unit & Integration Tests:** Scrapers, ingestion, API endpoints
+  - **Replayability:** Architect scrapers to accept local HTML fixtures. Save raw HTML snapshots to create offline regression tests.
 
 - **End-to-End Testing:** Validate full pipeline: website → DB → UI
 
