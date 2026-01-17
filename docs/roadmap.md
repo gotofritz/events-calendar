@@ -2,7 +2,7 @@
 
 ## **Problem Statement**
 
-Build a **local-first calendar application** that continuously scrapes publicly available events from multiple web sources, normalizes and stores them, and displays them in real-time through a reactive web interface.
+Build a **distributed calendar application** that continuously scrapes publicly available events from multiple web sources, normalizes and stores them, and displays them in real-time through a reactive web interface.
 
 **Key requirements:**
 
@@ -134,35 +134,36 @@ The Svelte SPA provides a reactive calendar interface for users. It consumes str
 
 ## **Implementation Plan (Phased)**
 
-**Phase 1 – Vertical Slice: Data Pipeline**
+### Phase 1 - Vertical Slice: Data Pipeline
 
 - Deploy Postgres + Prefect via Docker
 - Implement a single Playwright scraper for one event source
 - Normalize data with dlt and store in Postgres
 - **Goal:** Validate end-to-end data ingestion and schema normalization
 
-**Phase 2 – API Layer**
+### Phase 2 - API Layer
 
 - Set up Starlette server
 - Define msgspec models reflecting database schema
 - Create `GET /events` endpoint for streaming event data
 - **Goal:** Provide type-safe, high-performance API access to scraped events
 
-**Phase 3 – User Interface MVP**
+### Phase 3 - User Interface MVP
 
 - Initialize Svelte SPA
 - Render events in **simple calendar view** (or list if necessary)
 - Implement Ajv validation using backend-generated JSON Schema
 - **Goal:** Functional end-to-end flow with live event display
 
-**Phase 4 – Orchestration & Reliability**
+### Phase 4 - Orchestration & Resilience
 
 - Wrap scrapers in Prefect flows (scheduling, retries)
-- Implement deduplication logic in dlt
+- **Anti-Blocking:** Implement proxy rotation and browser fingerprint management
+- **Data Identity:** Implement advanced deduplication using composite keys and fuzzy matching logic
 - Add logging, monitoring, and alerting for scraper health and failures
-- **Goal:** Robust, automated data pipeline
+- **Goal:** Robust, automated, and resilient data pipeline
 
-**Phase 5 – Real-Time Streaming & UI Polish**
+### Phase 5 - Real-Time Streaming & UI Polish
 
 - Upgrade API to Server-Sent Events (SSE) for live updates
 - Enhance calendar UI with incremental updates, filtering, and UX improvements
@@ -188,24 +189,6 @@ The Svelte SPA provides a reactive calendar interface for users. It consumes str
 
 ## **Security & Compliance Considerations**
 
-- Adhere to source websites’ scraping terms of service
 - Rate-limit scrapers to avoid blocking or bans
 - Sanitize all user-facing data in the UI
 - Consider GDPR/data retention policies for scraped events
-
----
-
-### **Summary**
-
-This roadmap ensures:
-
-- **Early validation of the hardest part:** web scraping and data normalization
-- **Phased rollout:** from vertical slice → API → MVP UI → real-time updates
-- **Scalability & reliability:** monitoring, retries, deduplication, concurrency handling
-- **UX feedback loop:** calendar interface introduced early for iterative improvements
-
----
-
-If you want, I can **also create a one-page diagram version** of this roadmap showing the full data flow and phase milestones. This would make it immediately digestible for stakeholders.
-
-Do you want me to do that next?
