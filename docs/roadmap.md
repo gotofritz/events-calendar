@@ -2,18 +2,18 @@
 
 ## **Problem Statement**
 
-Build a **distributed calendar application** that continuously scrapes publicly available events from multiple web sources, normalizes and stores them, and displays them in real-time through a reactive web interface.
+Create a **distributed calendar application** that continuously scrapes public events from multiple web sources, normalizes and stores them, and displays them in real-time via a reactive web interface.
 
-**Key requirements:**
+**Key Requirements:**
 
 - Reliable, high-frequency ingestion of events from multiple sources
 - Handling evolving event schemas and concurrent writes
-- Responsive frontend with live updates on a calendar
+- Responsive frontend with live updates
 - Shared validation logic to prevent data inconsistencies between backend and frontend
 
-**Success criteria / KPIs:**
+**Success Criteria / KPIs:**
 
-- Event data appears in the UI within **30 seconds** of scraping
+- Event data visible in UI within **30 seconds** of scraping
 - Event duplication rate < 0.1%
 - Scraper failure detection and retry within **5 minutes**
 - Frontend response time < 200ms for incremental updates
@@ -22,26 +22,28 @@ Build a **distributed calendar application** that continuously scrapes publicly 
 
 ## **High-Level Architecture**
 
-**Data flow:**
+**Data Flow:**
 
 ```
 [Prefect Orchestrator] → [Playwright Scrapers] → [dlt Ingestion] → [Postgres DB] → [Starlette API] → [Svelte SPA]
 ```
 
-**Component roles:**
+**Component Roles:**
 
-- **Prefect**: Schedules and monitors scrapers; handles retries and workflow orchestration
-- **Playwright**: Scrapes dynamic and static event data from websites
-- **dlt**: Normalizes and deduplicates event data; manages evolving schemas
-- **Postgres**: Central storage for normalized events; supports concurrent writes and historical queries
-- **Starlette**: Asynchronous API server; streams event updates and provides JSON Schema for validation
-- **Svelte SPA**: Reactive calendar UI; validates incoming events using frontend schema
+| Component  | Role                                                          |
+| ---------- | ------------------------------------------------------------- |
+| Prefect    | Schedule, orchestrate, and monitor scrapers; handle retries   |
+| Playwright | Scrape static & dynamic event pages; handle JS-heavy websites |
+| dlt        | Normalize, deduplicate, manage evolving schemas               |
+| Postgres   | Durable storage; concurrent writes; historical queries        |
+| Starlette  | Async API; SSE streaming; exposes JSON Schema for validation  |
+| Svelte SPA | Reactive calendar UI; live updates; client-side validation    |
 
-_Visual recommendation:_ Include a **flow diagram** showing scraper branching, ingestion, and streaming to the frontend for clarity.
+**Visual Suggestion:** Include a **flow diagram** showing scraper branching, ingestion, and streaming to the frontend for clarity.
 
 ---
 
-## Component overview
+## **Component Overview**
 
 ```ascii
        ┌─────────────┐
@@ -80,53 +82,43 @@ _Visual recommendation:_ Include a **flow diagram** showing scraper branching, i
        └─────────────┘
 ```
 
+---
+
 ## **Component Descriptions**
 
-### **Prefect**
+**Prefect:** Orchestrates scraping workflows, schedules tasks, handles retries, and provides visibility into scraper execution. Supports asynchronous execution and failure recovery.
 
-Prefect orchestrates scraping workflows, schedules tasks, handles retries, and provides visibility into scraper execution. It ensures that multiple scrapers can run asynchronously, recover from failures, and feed clean data into the ingestion pipeline reliably.
+**Playwright:** Headless browser engine for scraping both static and dynamic pages, handling navigation, pagination, and interactive content.
 
-### **Playwright**
+**dlt:** Ingestion and normalization layer. Transforms raw data into structured events, enforces schemas, deduplicates repeated data, and manages incremental updates to Postgres.
 
-Playwright is the headless browser engine used for scraping both static and dynamic content from event websites. It supports JavaScript-heavy pages, navigation, pagination, and user interactions, ensuring robust and accurate extraction of event data.
+**Postgres:** Central storage for normalized events. Supports concurrent writes, historical queries, and OLTP workloads. Separate schemas for event and metadata reduce contention.
 
-### **dlt**
+**Starlette:** Async backend API serving event data in real-time via SSE. Exposes JSON Schema for frontend validation to ensure type safety.
 
-dlt acts as the ingestion and normalization layer. It transforms raw scraped data into structured events, enforces consistent schemas, deduplicates repeated data, and manages incremental updates to Postgres. This ensures that the database always contains reliable, clean event information.
-
-### **Postgres**
-
-Postgres is the central, durable storage layer for normalized events and application metadata. It handles multiple concurrent writes, provides OLTP performance for write-heavy workloads, and supports historical queries. Separate schemas for event data and metadata maintain clarity and reduce contention.
-
-### **Starlette**
-
-Starlette serves as the asynchronous web backend, streaming event updates to the frontend and exposing JSON Schemas for client-side validation. It enables type-safe, high-performance endpoints that reflect the latest event data in real-time.
-
-### **Svelte SPA**
-
-The Svelte SPA provides a reactive calendar interface for users. It consumes streaming updates from Starlette, validates incoming events against JSON Schema using Ajv, and displays events in a live, interactive calendar. Incremental updates ensure that the UI always reflects the most current event data.
+**Svelte SPA:** Reactive UI that consumes live updates, validates events client-side with JSON Schema, and displays events in an interactive calendar.
 
 ---
 
 ## **Development & Deployment Strategy**
 
-**Hybrid Docker Compose:**
+**Hybrid Docker Compose (Development):**
 
-- **Infrastructure (Dockerized)**:
+- **Dockerized Infrastructure:**
   - Postgres DB
   - Prefect Server (Orion)
 
-- **Application (Host-Native for Dev)**:
+- **Host-Native Applications:**
   - Starlette API (hot-reloading)
   - Svelte SPA (Vite + HMR)
   - Playwright scrapers (headless=False for debugging)
 
-**Production deployment:** Fully containerized; consider cloud-hosted Postgres and environment-specific secrets.
+**Production Deployment:** Fully containerized; consider cloud-hosted Postgres and environment-specific secrets.
 
 **Scaling & Reliability Considerations:**
 
 - Rate-limiting and concurrency control for scrapers
-- Health monitoring and alerting for failed scrapes
+- Health monitoring and alerting for failures
 - Logging and metrics for ingestion pipelines
 - Schema-change detection for sources
 
@@ -134,61 +126,63 @@ The Svelte SPA provides a reactive calendar interface for users. It consumes str
 
 ## **Implementation Plan (Phased)**
 
-### Phase 1 - Vertical Slice: Data Pipeline
+**Phase 1: Vertical Slice – Data Pipeline**
 
 - Deploy Postgres + Prefect via Docker
-- Implement a single Playwright scraper for one event source
-- Normalize data with dlt and store in Postgres
+- Single Playwright scraper for one source
+- Normalize data with dlt
 - **Goal:** Validate end-to-end data ingestion and schema normalization
 
-### Phase 2 - API Layer
+**Phase 2: API Layer**
 
 - Set up Starlette server
 - Define msgspec models reflecting database schema
-- Create `GET /events` endpoint for streaming event data
-- **Goal:** Provide type-safe, high-performance API access to scraped events
+- Create `GET /events` endpoint for streaming
+- **Goal:** Type-safe, high-performance API access
 
-### Phase 3 - User Interface MVP
+**Phase 3: User Interface MVP**
 
 - Initialize Svelte SPA
-- Render events in **simple calendar view** (or list if necessary)
+- Render events in simple calendar/list view
 - Implement Ajv validation using backend-generated JSON Schema
 - **Goal:** Functional end-to-end flow with live event display
 
-### Phase 4 - Orchestration & Resilience
+**Phase 4: Orchestration & Resilience**
 
-- Wrap scrapers in Prefect flows (scheduling, retries)
-- **Anti-Blocking:** Implement proxy rotation and browser fingerprint management
-- **Data Identity:** Implement advanced deduplication using composite keys and fuzzy matching logic
-- Add logging, monitoring, and alerting for scraper health and failures
-- **Goal:** Robust, automated, and resilient data pipeline
+- Wrap scrapers in Prefect flows
+- Anti-blocking: proxy rotation and browser fingerprint management
+- Advanced deduplication using composite keys and fuzzy matching
+- Logging, monitoring, and alerting
+- **Goal:** Automated, resilient data pipeline
 
-### Phase 5 - Real-Time Streaming & UI Polish
+**Phase 5: Real-Time Streaming & UI Polish**
 
-- Upgrade API to Server-Sent Events (SSE) for live updates
-- Enhance calendar UI with incremental updates, filtering, and UX improvements
-- Add more scrapers for complex sources
+- Upgrade API to Server-Sent Events (SSE)
+- Enhance calendar UI with incremental updates and filtering
+- Add more scrapers for additional sources
 - **Goal:** Fully featured, responsive calendar with continuous updates
 
 ---
 
 ## **Testing, Monitoring & Maintenance**
 
-- **Unit & Integration Tests:** For scrapers, ingestion pipelines, and API endpoints
-- **End-to-End Testing:** Validate full data flow from website → DB → UI
+- **Unit & Integration Tests:** Scrapers, ingestion, API endpoints
+
+- **End-to-End Testing:** Validate full pipeline: website → DB → UI
+
 - **Monitoring:**
-  - Scraper uptime and failure alerts
+  - Scraper uptime & failures
   - Event ingestion rates
-  - Latency metrics for live updates
+  - Latency for live updates
 
 - **Maintenance:**
   - Handle schema evolution gracefully
-  - Detect and resolve duplicate or inconsistent events
+  - Resolve duplicate or inconsistent events
 
 ---
 
 ## **Security & Compliance Considerations**
 
-- Rate-limit scrapers to avoid blocking or bans
-- Sanitize all user-facing data in the UI
-- Consider GDPR/data retention policies for scraped events
+- Rate-limit scrapers to avoid bans
+- Sanitize user-facing data
+- Consider GDPR and data retention policies
