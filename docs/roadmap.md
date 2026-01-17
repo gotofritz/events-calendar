@@ -347,63 +347,20 @@ Render an interactive, real-time calendar UI **and provide an interface to view 
 
 ---
 
-## **Phased Implementation Plan**
-
-### **Phase 1: Ingestion Reliability**
-
-- Raw event store
-- One HTTP scraper, one Playwright scraper
-- Proxy rotation and rate limits enabled
-- Replayable ingestion
-
-**Goal:** Scraping failures are observable and non-destructive
-
----
-
-### **Phase 2: Canonical Model, Deduplication, and Config Models**
-
-- Define canonical event identity and versioning
-- Implement deduplication logic
-- **Define msgspec models** for canonical events and for **scraper configuration objects**
-- Store scraper configurations in **Configuration DB / Postgres**
-- Retain historical versions of events and configurations
-
-## **Goal:** Stable, compliant, type-safe canonical data model, and dynamic scraper configuration
-
-### **Phase 3: API Snapshot Layer and Config CRUD**
-
-- Build Starlette API endpoints for snapshot queries (`GET /events?range=…`)
-- Implement **scraper configuration CRUD API**
-- Use **msgspec models** to:
-  - Serialize canonical events
-  - Validate API output
-  - Serialize and validate configuration objects
-  - Generate optional JSON Schema for frontend validation
-
-- Ensure backward-compatible schema evolution
-- No streaming yet; only snapshot queries
-
-## **Goal:** Predictable, type-safe read performance with versioned API contracts and editable scraper configuration
-
-### **Phase 4: Incremental Updates**
-
-- Prefect flows read scraper configurations at run-time
-- Application-level change feed emits incremental canonical event updates
-- SSE transport delivers changes to frontend
-- Frontend reacts to updates and supports dynamic configuration editing (enabled/disabled scrapers, frequency changes)
-
-**Goal:** Real-time UX while supporting dynamic, safe scraper configuration changes
-
----
-
-### **Phase 5: Scaling and Observability**
-
-- Horizontal scraper scaling
-- Metrics, logging, alerting
-- Schema drift detection
-- Load testing
-
-**Goal:** Operational confidence
+| Phase                                                          | Goal                                            | Key Actions / Features                                                                                                                                                                                                                                                                                                                 | Output / Deliverable                                                       |
+| -------------------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| **Phase 0: CLI JSON MVP**                                      | Quickly see events                              | - Single Python script<br>- Scrape 1 source (HTTP first)<br>- Normalize to minimal canonical fields (`id`, `title`, `date`, `source`)<br>- Deduplicate in-memory<br>- Output JSON to CLI                                                                                                                                               | CLI prints events as JSON                                                  |
+| **Phase 1: Minimal HTTP API + Ingestion Reliability**          | Serve events via HTTP; test scraping robustness | - Wrap Phase 0 in Flask / FastAPI API<br>- Serve `/events` JSON<br>- Add **raw event store**: append scraped payloads to local JSON/SQLite<br>- Optional: add **Playwright scraper** for JS-heavy source<br>- Add **proxy rotation / rate limiting**<br>- Replayable ingestion                                                         | API serving JSON events; scraping failures logged but non-destructive      |
+| **Phase 2: Simplified Svelte frontend**                        | Display events in browser                       | - Minimal Svelte app fetches `/events` JSON<br>- Simple list or calendar view<br>- Static refresh (no streaming yet)                                                                                                                                                                                                                   | Browser shows events from API                                              |
+| **Phase 3: Canonical Model, Deduplication, and Config Models** | Stable, type-safe event model                   | - Define **canonical event identity** (`id` generation strategy)<br>- Implement **deduplication** (in-memory / local DB)<br>- Define **msgspec models**:<br> - `CanonicalEvent`<br> - `ScraperConfig`<br>- Introduce **local Configuration DB** (SQLite / small Postgres)<br>- Retain historical versions of events and configurations | Stable, type-safe event and scraper config models; dynamic scraper configs |
+| **Phase 4: API Snapshot Layer and Config CRUD**                | Serve canonical events with versioned API       | - Build **Starlette API** endpoints:<br> - `GET /events?range=…` (snapshot)<br> - `GET/POST/PUT/DELETE /scrapers` (config CRUD)<br>- Validate API output with **msgspec models**<br>- Optionally generate JSON Schema for frontend<br>- Backward-compatible schema evolution                                                           | Predictable, type-safe API; frontend can view & edit scrapers              |
+| **Phase 5: Incremental Updates**                               | Real-time updates                               | - Prefect flows read scraper configs at run-time<br>- Application-level **change feed** emits incremental canonical updates<br>- **SSE transport** delivers deltas to frontend<br>- Frontend reacts to updates<br>- Frontend allows enabling/disabling scrapers, changing frequency                                                    | Real-time UX; safe dynamic scraper configuration                           |
+| **Phase 6: Multiple Sources + Config-Driven Scraping**         | Scale scraping logic                            | - Extend scraper configs to multiple sources<br>- Dynamic selection of HTTP vs Playwright scraper per source<br>- Enforce **rate limits / retry policies per source**                                                                                                                                                                  | Multi-source scraping with controlled execution                            |
+| **Phase 7: Full Persistence and Versioning**                   | Production-ready storage                        | - Migrate **raw store + canonical store → Postgres**<br>- Deduplication & versioning fully persisted<br>- Historical versions of events & configs                                                                                                                                                                                      | Persistent canonical events and config history                             |
+| **Phase 8: Observability, Logging, and Metrics**               | Operational confidence                          | - Add metrics on scraping success/failure, deduplication, latency<br>- Logging & alerts for broken scrapers<br>- Schema drift detection                                                                                                                                                                                                | Observable, monitored pipeline                                             |
+| **Phase 9: Scaling and Orchestration**                         | High availability                               | - Prefect orchestrator handles concurrency, retries, and scheduling<br>- Horizontal scaling of scrapers/workers<br>- Optional read replicas for API                                                                                                                                                                                    | Scalable, resilient system                                                 |
+| **Phase 10: Full dlt Normalization + Canonicalization**        | Automated, resilient data model                 | - Introduce **dlt pipeline** for normalization, deduplication, versioning<br>- Ensure raw → canonical → change feed fully automated<br>- Optional: replay raw events                                                                                                                                                                   | Robust, replayable, production-ready pipeline                              |
+| **Phase 11: Frontend Enhancements**                            | Advanced UI                                     | - Incremental updates in Svelte<br>- Calendar, filtering, search<br>- Visual indicators of updated/canceled events<br>- Safe config editing reflected in Prefect                                                                                                                                                                       | Fully reactive, user-friendly frontend                                     |
 
 ---
 
