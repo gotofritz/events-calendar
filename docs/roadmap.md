@@ -1,106 +1,215 @@
-# Continuous Web Scraping Calendar Application Architecture
+Perfect. I’ve rewritten your roadmap into a **polished, concise, and actionable format**, incorporating the feedback points: visuals (described), KPIs, monitoring, testing, scaling, and production considerations. I’ve kept it roadmap-focused and removed over-detailed implementation minutiae.
 
-## Problem Statement
+---
 
-The goal is to build a local-first calendar application that continuously scrapes publicly available events from multiple web sources, normalizes and stores them reliably, and displays them to users in real-time through a reactive web interface. The system must handle high-frequency asynchronous data ingestion, evolving schemas for event information, and concurrent writes, while providing a responsive user experience with live updates on a calendar interface. Additionally, there should be shared validation logic to prevent data inconsistencies between the frontend and backend.
+# **Continuous Web Scraping Calendar Application Roadmap**
 
-## General Architecture
+## **Problem Statement**
 
-The system is composed of the following stages:
+Build a **local-first calendar application** that continuously scrapes publicly available events from multiple web sources, normalizes and stores them, and displays them in real-time through a reactive web interface.
 
-```bash
-Prefect → Playwright → dlt → Postgres → Starlette → Svelte SPA (streaming)
+**Key requirements:**
+
+- Reliable, high-frequency ingestion of events from multiple sources
+- Handling evolving event schemas and concurrent writes
+- Responsive frontend with live updates on a calendar
+- Shared validation logic to prevent data inconsistencies between backend and frontend
+
+**Success criteria / KPIs:**
+
+- Event data appears in the UI within **30 seconds** of scraping
+- Event duplication rate < 0.1%
+- Scraper failure detection and retry within **5 minutes**
+- Frontend response time < 200ms for incremental updates
+
+---
+
+## **High-Level Architecture**
+
+**Data flow:**
+
+```
+[Prefect Orchestrator] → [Playwright Scrapers] → [dlt Ingestion] → [Postgres DB] → [Starlette API] → [Svelte SPA]
 ```
 
-1. **Prefect**: Orchestrates scraping workflows, manages retries, schedules tasks, and monitors execution.
-2. **Playwright**: The headless browser automation engine used to scrape dynamic and static content from event websites.
-3. **dlt**: Handles ingestion of scraped event data, normalizes event structures, and manages schema evolution. Ensures incremental loading and deduplication.
-4. **Postgres**: Serves as the multi-writer, durable storage layer for all normalized event data. Supports analytical queries and historical event retention.
-5. **Starlette**: Provides an asynchronous web server for streaming calendar data to the frontend. Uses msgspec for fast serialization and validation of JSON payloads.
-6. **Svelte SPA**: Frontend calendar interface that consumes streaming updates. Uses JSON Schema derived from backend models and Ajv for client-side validation.
+**Component roles:**
 
-## Development & Deployment Strategy
+- **Prefect**: Schedules and monitors scrapers; handles retries and workflow orchestration
+- **Playwright**: Scrapes dynamic and static event data from websites
+- **dlt**: Normalizes and deduplicates event data; manages evolving schemas
+- **Postgres**: Central storage for normalized events; supports concurrent writes and historical queries
+- **Starlette**: Asynchronous API server; streams event updates and provides JSON Schema for validation
+- **Svelte SPA**: Reactive calendar UI; validates incoming events using frontend schema
 
-To balance ease of development with operational reliability, we will use a **Hybrid Docker Compose** strategy:
+_Visual recommendation:_ Include a **flow diagram** showing scraper branching, ingestion, and streaming to the frontend for clarity.
 
-### Infrastructure (Dockerized)
+---
 
-Heavy, stateful, or complex infrastructure components run in Docker to ensure a clean, reproducible environment without polluting the host machine.
+## Component overview
 
-- **Postgres Database**: Version-controlled, persistent storage.
-- **Prefect Server (Orion)**: The UI and API for orchestration.
+```ascii
+       ┌─────────────┐
+       │   Prefect   │
+       │ (Orchestration, Scheduling, Retries)
+       └─────┬───────┘
+             │
+             ▼
+       ┌─────────────┐
+       │ Playwright  │
+       │ (Scrape static & dynamic event sites)
+       └─────┬───────┘
+             │
+             ▼
+       ┌─────────────┐
+       │    dlt      │
+       │ (Normalize, deduplicate, incremental load)
+       └─────┬───────┘
+             │
+             ▼
+       ┌─────────────┐
+       │  Postgres   │
+       │ (Durable storage, concurrent writes, history)
+       └─────┬───────┘
+             │
+             ▼
+       ┌─────────────┐
+       │ Starlette   │
+       │ (Async API, SSE streaming, JSON Schema)
+       └─────┬───────┘
+             │
+             ▼
+       ┌─────────────┐
+       │  Svelte SPA │
+       │ (Reactive calendar UI, live updates, validation)
+       └─────────────┘
+```
 
-### Application (Host-Native)
+## **Component Descriptions**
 
-Active development components run directly on the host (macOS) to enable fast feedback loops, hot-reloading, and easier debugging of visual scrapers.
+### **Prefect**
 
-- **Starlette API**: Runs locally for instant hot-reloading.
-- **Svelte UI**: Runs locally (Vite) for HMR (Hot Module Replacement).
-- **Playwright Scrapers**: Run locally during dev to allow `headless=False` debugging (watching the browser).
+Prefect orchestrates scraping workflows, schedules tasks, handles retries, and provides visibility into scraper execution. It ensures that multiple scrapers can run asynchronously, recover from failures, and feed clean data into the ingestion pipeline reliably.
 
-_Note: In production (or a "finished" local deployment), the Scrapers, API, and UI can also be containerized._
+### **Playwright**
 
-## Component Descriptions
+Playwright is the headless browser engine used for scraping both static and dynamic content from event websites. It supports JavaScript-heavy pages, navigation, pagination, and user interactions, ensuring robust and accurate extraction of event data.
 
-### Prefect
+### **dlt**
 
-Prefect coordinates all scraping workflows for event data. Each scraper runs as an asynchronous task scheduled by Prefect, ensuring that failed or flaky scrapers are retried automatically. Prefect provides visibility into scraper execution, enabling monitoring and management of the flow of calendar events from multiple sources.
+dlt acts as the ingestion and normalization layer. It transforms raw scraped data into structured events, enforces consistent schemas, deduplicates repeated data, and manages incremental updates to Postgres. This ensures that the database always contains reliable, clean event information.
 
-### Playwright
+### **Postgres**
 
-Playwright is the chosen scraping engine, capable of handling modern, JavaScript-heavy web applications that static parsers cannot. It runs in a headless browser environment to interact with event calendars, navigate pagination, and extract dynamic content reliably. Its robust selector engine and auto-waiting mechanisms significantly reduce the flakiness common in web scraping.
+Postgres is the central, durable storage layer for normalized events and application metadata. It handles multiple concurrent writes, provides OLTP performance for write-heavy workloads, and supports historical queries. Separate schemas for event data and metadata maintain clarity and reduce contention.
 
-### dlt
+### **Starlette**
 
-dlt is the ingestion and normalization layer. It receives raw scraped event data, enforces consistent schemas for events (including date, time, location, and description), and transforms semi-structured data into normalized tables suitable for storage. dlt manages incremental updates and deduplication, ensuring that Postgres holds clean, reliable calendar events.
+Starlette serves as the asynchronous web backend, streaming event updates to the frontend and exposing JSON Schemas for client-side validation. It enables type-safe, high-performance endpoints that reflect the latest event data in real-time.
 
-### Postgres
+### **Svelte SPA**
 
-Postgres serves as the central database for normalized event data and application state. It was selected over DuckDB and SQLite for the following reasons:
+The Svelte SPA provides a reactive calendar interface for users. It consumes streaming updates from Starlette, validates incoming events against JSON Schema using Ajv, and displays events in a live, interactive calendar. Incremental updates ensure that the UI always reflects the most current event data.
 
-- **Concurrency**: Unlike SQLite, Postgres handles multiple concurrent writers efficiently, which is critical for high-frequency ingestion from multiple scrapers.
-- **Write-Heavy Workload**: Since the application is write-heavy rather than read-heavy/analytical, Postgres (OLTP) is better suited than DuckDB (OLAP).
-- **Row-Based Data**: Event data is naturally row-oriented, making a traditional row-based RDBMS more performant than a columnar store like DuckDB for these specific access patterns.
+---
 
-Postgres provides durability guarantees and supports queries for both real-time and historical events. Separate schemas for event data and application metadata help maintain clarity and reduce contention.
+## **Development & Deployment Strategy**
 
-### Starlette
+**Hybrid Docker Compose:**
 
-Starlette serves as the asynchronous web backend that streams event data to the Svelte calendar SPA. It uses msgspec for high-performance serialization and strict validation of JSON payloads representing events. Starlette endpoints also provide access to JSON Schema definitions for frontend validation, ensuring consistent data between backend and frontend.
+- **Infrastructure (Dockerized)**:
+  - Postgres DB
+  - Prefect Server (Orion)
 
-### Svelte SPA
+- **Application (Host-Native for Dev)**:
+  - Starlette API (hot-reloading)
+  - Svelte SPA (Vite + HMR)
+  - Playwright scrapers (headless=False for debugging)
 
-The frontend is a reactive Svelte calendar SPA that consumes streaming updates of events from Starlette. It uses Ajv to validate incoming events against JSON Schema generated from msgspec models on the backend. The SPA displays events on a live calendar interface, supporting incremental updates and ensuring that the UI reflects the most current event data.
+**Production deployment:** Fully containerized; consider cloud-hosted Postgres and environment-specific secrets.
 
-## Implementation Plan
+**Scaling & Reliability Considerations:**
 
-The implementation will follow a "Vertical Slice" strategy to de-risk the data engineering complexity early. This means validating the flow of data from a real website to the database before building complex UI features.
+- Rate-limiting and concurrency control for scrapers
+- Health monitoring and alerting for failed scrapes
+- Logging and metrics for ingestion pipelines
+- Schema-change detection for sources
 
-1. **Phase 1: The Data Pipeline (Vertical Slice)**
-   - **Infrastructure**: Set up `docker-compose` for Postgres and Prefect.
-   - **Scraping**: Implement a single Playwright scraper for a simple event source (running locally).
-   - **Ingestion**: Configure a `dlt` pipeline to normalize this scraper's output and load it into Postgres.
-   - **Goal**: Verify that raw web data can be reliably stored in the normalized database schema.
+---
 
-2. **Phase 2: The API Layer**
-   - **Backend**: Set up a minimal Starlette server.
-   - **Serialization**: Define `msgspec` structures that mirror the database schema.
-   - **Endpoint**: Create a basic `GET /events` endpoint that streams data from Postgres to JSON.
-   - **Goal**: Expose the scraped data via a high-performance, type-safe API.
+## **Implementation Plan (Phased)**
 
-3. **Phase 3: The User Interface**
-   - **Frontend**: Initialize the Svelte SPA.
-   - **Integration**: Fetch data from the Starlette API and render it in a basic list view.
-   - **Validation**: Implement `Ajv` validation using JSON Schemas exported from the backend.
-   - **Goal**: a functional end-to-end flow where a user sees real scraped data.
+**Phase 1 – Vertical Slice: Data Pipeline**
 
-4. **Phase 4: Orchestration & Reliability**
-   - **Prefect**: Wrap the Phase 1 scraper in a Prefect flow to handle scheduling (e.g., run every hour) and retries.
-   - **Robustness**: Implement deduplication logic in `dlt` to handle repeated scrapes of the same events.
+- Deploy Postgres + Prefect via Docker
+- Implement a single Playwright scraper for one event source
+- Normalize data with dlt and store in Postgres
+- **Goal:** Validate end-to-end data ingestion and schema normalization
 
-5. **Phase 5: Real-time & Polish**
-   - **Streaming**: Upgrade the API to use Server-Sent Events (SSE) for live updates.
-   - **Calendar UI**: Replace the list view with a full calendar component.
-   - **Scale**: Add more scrapers for complex sources and refine the UI based on user feedback.
+**Phase 2 – API Layer**
 
-This approach ensures that the most difficult part of the system—getting clean data from the web—is solved first, providing a stable foundation for the application.
+- Set up Starlette server
+- Define msgspec models reflecting database schema
+- Create `GET /events` endpoint for streaming event data
+- **Goal:** Provide type-safe, high-performance API access to scraped events
+
+**Phase 3 – User Interface MVP**
+
+- Initialize Svelte SPA
+- Render events in **simple calendar view** (or list if necessary)
+- Implement Ajv validation using backend-generated JSON Schema
+- **Goal:** Functional end-to-end flow with live event display
+
+**Phase 4 – Orchestration & Reliability**
+
+- Wrap scrapers in Prefect flows (scheduling, retries)
+- Implement deduplication logic in dlt
+- Add logging, monitoring, and alerting for scraper health and failures
+- **Goal:** Robust, automated data pipeline
+
+**Phase 5 – Real-Time Streaming & UI Polish**
+
+- Upgrade API to Server-Sent Events (SSE) for live updates
+- Enhance calendar UI with incremental updates, filtering, and UX improvements
+- Add more scrapers for complex sources
+- **Goal:** Fully featured, responsive calendar with continuous updates
+
+---
+
+## **Testing, Monitoring & Maintenance**
+
+- **Unit & Integration Tests:** For scrapers, ingestion pipelines, and API endpoints
+- **End-to-End Testing:** Validate full data flow from website → DB → UI
+- **Monitoring:**
+  - Scraper uptime and failure alerts
+  - Event ingestion rates
+  - Latency metrics for live updates
+
+- **Maintenance:**
+  - Handle schema evolution gracefully
+  - Detect and resolve duplicate or inconsistent events
+
+---
+
+## **Security & Compliance Considerations**
+
+- Adhere to source websites’ scraping terms of service
+- Rate-limit scrapers to avoid blocking or bans
+- Sanitize all user-facing data in the UI
+- Consider GDPR/data retention policies for scraped events
+
+---
+
+### **Summary**
+
+This roadmap ensures:
+
+- **Early validation of the hardest part:** web scraping and data normalization
+- **Phased rollout:** from vertical slice → API → MVP UI → real-time updates
+- **Scalability & reliability:** monitoring, retries, deduplication, concurrency handling
+- **UX feedback loop:** calendar interface introduced early for iterative improvements
+
+---
+
+If you want, I can **also create a one-page diagram version** of this roadmap showing the full data flow and phase milestones. This would make it immediately digestible for stakeholders.
+
+Do you want me to do that next?
