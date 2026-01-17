@@ -1,8 +1,8 @@
-# **Continuous Web Scraping Calendar Application Roadmap (Unified, Revised)**
+# **Continuous Web Scraping Calendar Application Roadmap (Unified & Revised)**
 
 ## **Problem Statement**
 
-Build a **distributed calendar application** that continuously scrapes events from 20+ public web sources, normalizes evolving schemas, deduplicates updates over time, and delivers real-time incremental updates to a reactive web interface.
+Build a **distributed calendar application** that continuously scrapes events from 20+ public web sources, normalizes evolving schemas, deduplicates updates over time, and delivers **real-time incremental updates** to a reactive web interface.
 
 ### **Key Requirements**
 
@@ -11,7 +11,7 @@ Build a **distributed calendar application** that continuously scrapes events fr
 - Stable canonical event identity across updates
 - Low-latency incremental delivery to frontend
 - Shared validation logic without frontend fragility
-- "Kill switch" to stop all scraping and just view / edit collected data via the Svelte UI
+- "Kill switch" to stop all scraping and just view/edit collected data via Svelte UI
 
 ---
 
@@ -21,7 +21,7 @@ Build a **distributed calendar application** that continuously scrapes events fr
 [Svelte SPA] ←→ [Starlette API] ←→ [Configuration DB / Postgres]
         │
         ▼
-[APScheduler / Light Orchestrator] → [Scraper Workers]
+[APScheduler Orchestrator] → [Scraper Workers]
         │
         ▼
 [Raw Event Store] → [dlt Normalization + Deduplication] → [Canonical Events Store]
@@ -34,8 +34,8 @@ Build a **distributed calendar application** that continuously scrapes events fr
 
 - **Configuration DB** stores dynamic scraper definitions (URL, selectors, frequency, tags, enabled flag, versioning)
 - **Svelte SPA** can edit scraper configurations via API
-- Orchestrator reads the latest configs at run-time instead of relying on static YAML files
-- Scraper workers are fully **config-driven**
+- Orchestrator reads latest configs **at run-time**
+- Scraper workers are fully **config-driven and disposable**
 
 ---
 
@@ -69,11 +69,10 @@ Build a **distributed calendar application** that continuously scrapes events fr
             Orchestrator reads configs at run-time
                               ▼
                     ┌─────────────────────────┐
-                    │  Light Orchestrator     │
-                    │  (APScheduler)          │
+                    │  APScheduler            │
                     │  - Schedule scraper runs│
                     │  - Concurrency control  │
-                    │  - Read latest configs  │
+                    │  - Retry/failure logging│
                     └─────────┬──────────────┘
                               │
                               ▼
@@ -81,14 +80,16 @@ Build a **distributed calendar application** that continuously scrapes events fr
                     │   Scraper Workers       │
                     │  - HTTP / Playwright    │
                     │  - Dynamic config-driven│
-                    │  - Rate-limited         │
+                    │  - Proxy & rate limits  │
+                    │  - Sandboxed, disposable│
                     └─────────┬──────────────┘
                               │
                               ▼
                     ┌─────────────────────────┐
                     │   Raw Event Store       │
                     │  - Append-only          │
-                    │  - Replayable           │
+                    │  - Replayable / audit   │
+                    │  - Optional TTL & compress │
                     └─────────┬──────────────┘
                               │
                               ▼
@@ -96,17 +97,22 @@ Build a **distributed calendar application** that continuously scrapes events fr
                     │  dlt Normalization +    │
                     │  Deduplication          │
                     │  - Canonical events     │
-                    │  - Versioning           │
+                    │  - Schema evolution     │
+                    │  - Validation           │
                     └─────────┬──────────────┘
                               │
                               ▼
                     ┌─────────────────────────┐
                     │ Canonical Events Store  │
                     │        Postgres         │
+                    │  - Versioning/history   │
+                    │  - Indexed for queries  │
                     └─────────┬──────────────┘
                               │
                     ┌─────────┴──────────────┐
                     │  Change Feed / SSE API  │
+                    │  - Delta updates        │
+                    │  - Transport-agnostic   │
                     └─────────┬──────────────┘
                               │
                               ▼
@@ -115,106 +121,132 @@ Build a **distributed calendar application** that continuously scrapes events fr
                     │ - Incremental updates   │
                     │ - Reactive calendar UI  │
                     └─────────────────────────┘
-
 ```
 
-### **Key Architectural Decisions**
-
-- Scraping, normalization, and serving are explicitly decoupled
-- Raw scraped data is stored before transformation
-- Canonical events are versioned, not overwritten
-- Frontend consumes snapshots plus incremental updates, not raw DB reads
-- **Alembic** is used for database schema evolution from Phase 3 onwards
-
 ---
 
-## **Component Roles**
+## **Component Roles & Responsibilities**
 
-| Component          | Role                                                             |
-| ------------------ | ---------------------------------------------------------------- |
-| APScheduler        | Lightweight scheduling and concurrency control (Initial phases)  |
-| Prefect (Optional) | Scheduling, retries, failure classification (Scaling phase)      |
-| Scrapers           | Extract raw event data with minimal logic                        |
-| Raw Event Store    | Preserve original scraped payloads for replay and audit          |
-| dlt                | Normalize schemas, deduplicate, version events                   |
-| Postgres           | Store canonical events, history, metadata                        |
-| Alembic            | Database migrations and schema versioning                        |
-| Change Feed        | Emit small event deltas on canonical changes                     |
-| Starlette          | Versioned API, snapshot queries, SSE transport                   |
-| Svelte SPA         | Reactive calendar UI with incremental updates                    |
+| Component                             | Owns Reliability | Owns Correctness | Owns Compliance | Notes                                                                                                                   |
+| ------------------------------------- | ---------------- | ---------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| **Scraper Workers**                   | ✓                | ✗                | ✗               | Dumb, disposable; handles only fetching & raw extraction. Failures do not block the pipeline.                           |
+| **Raw Event Store**                   | ✓                | ✗                | ✗               | Append-only storage; absorbs scraper unreliability; supports replay & audit.                                            |
+| **dlt Normalization & Deduplication** | ✗                | ✓                | ✓               | Transforms raw events into canonical form; validates and deduplicates; ensures schema compliance.                       |
+| **Postgres Database**                 | ✓                | ✓                | ✓               | Stores canonical events and history; system of record; Alembic migrations for schema evolution.                         |
+| **API (Starlette)**                   | ✓                | ✓                | ✓               | Versioned API, snapshot + incremental updates, type-safe; manages scraper configuration CRUD.                           |
+| **Frontend (Svelte SPA)**             | ✗                | ✗                | ✗               | Consumes snapshot + incremental updates; provides UI for calendar and scraper configuration edits.                      |
+| **APScheduler Orchestrator**          | ✓                | ✗                | ✗               | Schedules scraper jobs and enforces concurrency; retries managed internally; not responsible for correctness of events. |
 
----
+**Key Takeaways:**
+
+- Reliability is mostly owned by **scrapers, raw store, orchestrator, and DB**
+- Correctness and compliance are owned by **dlt, DB, and API**
+- Frontend is purely a **consumer/UI layer**, not responsible for data integrity
 
 ## **Component Descriptions**
 
-### **Lightweight Orchestrator (APScheduler)**
+### **1. APScheduler Orchestrator (Lightweight Scheduler)**
 
 **Primary Responsibility:**
-Coordinate and schedule scraping workflows without heavy infrastructure.
+Coordinate and schedule scraping workflows reliably without heavy infrastructure.
 
 **Key Duties:**
 
-- Schedule scrapers on fixed intervals based on DB config
-- Control concurrency and basic rate limits
-- Trigger scraper workers
+- Schedule scraper runs based on dynamic DB configs
+- Control concurrency and enforce basic rate limits
+- Retry failed jobs with logging
 - Surface basic execution logs
-
-**Transition Path:**
-When complexity outgrows in-app scheduling (e.g., need for distributed workers or complex retry UI), migrate to **Prefect**.
-
----
-
-### **Scraper Workers (HTTP / Playwright)**
-
-**Primary Responsibility:**
-Extract raw event-related data from external websites as observed.
-
-**Key Duties:**
-
-- Fetch and navigate pages
-- Handle pagination and interaction
-- Extract raw fields and metadata
-- Emit diagnostic signals (HTTP errors, DOM mismatches)
 
 **Operational Characteristics:**
 
-- Tiered approach (HTTP first, Playwright only when required)
-- Proxy rotation and rate limiting enforced
+- Runs in-process with Starlette API (initially)
+- Lightweight, minimal setup
+- Defers complex distributed execution to **Prefect** in later phases
+
+**Not Responsible For:**
+
+- Normalizing or validating events
+- Persisting scraped data
+- Frontend updates
+
+---
+
+### **2. Scraper Workers (HTTP / Playwright)**
+
+**Primary Responsibility:**
+Fetch raw event data from external websites as observed.
+
+**Key Duties:**
+
+- Fetch and navigate pages, handle pagination/interactions
+- Extract raw fields and metadata
+- Emit diagnostic signals (HTTP errors, DOM mismatches)
+- Tiered scraping: HTTP first, Playwright fallback for JS-heavy sites
+- Enforce rate limits and optional proxy rotation
+
+**Operational Characteristics:**
+
+- Config-driven and disposable
+- Failures logged but do not block pipeline
 - Minimal transformation logic
 
-**Explicitly Not Responsible For:**
+**Not Responsible For:**
 
 - Normalizing schemas
 - Deduplicating events
 - Validating business rules
 
-Scrapers are intentionally _dumb and disposable_.
-
 ---
 
-### **Raw Event Store**
+### **3. Raw Event Store**
 
 **Primary Responsibility:**
 Persist scraped data exactly as received for replay, audit, and recovery.
 
 **Key Duties:**
 
-- Store append-only raw payloads
-- Preserve source context and timestamps
+- Append-only storage of raw payloads
+- Preserve source context, timestamps, and scraper version
 - Support offline replay and regression testing
-- Provide a forensic trail for debugging scraper failures
 
-**Characteristics:**
+**Operational Characteristics:**
 
 - Minimal schema
-- Retention-based cleanup
-- Not queried by frontend or API
+- Optional TTL-based cleanup or compression
+- Not queried by frontend
 
-This layer exists to **absorb scraper unreliability** without data loss.
+**Not Responsible For:**
+
+- Normalization or canonicalization
+- Business logic validation
 
 ---
 
-### **Postgres Database**
+### **4. dlt Normalization & Deduplication**
+
+**Primary Responsibility:**
+Transform raw events into a **canonical, validated format**.
+
+**Key Duties:**
+
+- Normalize schemas from heterogeneous sources
+- Deduplicate events across sources and time
+- Track event versions
+- Validate canonical data consistency
+
+**Operational Characteristics:**
+
+- Schema evolution tolerant
+- Produces small, typed deltas for the change feed
+
+**Not Responsible For:**
+
+- Scraping or fetching data
+- Direct frontend updates
+
+---
+
+### **5. Postgres Database (Canonical Events Store)**
 
 **Primary Responsibility:**
 Durable storage of canonical events, history, and metadata.
@@ -223,20 +255,23 @@ Durable storage of canonical events, history, and metadata.
 
 - Store current canonical events
 - Retain historical versions for audit and rollback
-- Track schema versions via **Alembic**
-- Serve optimized read paths for API queries
+- Track schema versions via Alembic
+- Serve optimized queries for API
 
-**Performance Strategy:**
+**Operational Characteristics:**
 
 - Indexed materialized views for calendar queries
 - Partitioning for historical data
 - Optional read replicas for scale
 
-Postgres is the **system of record**, not a streaming engine.
+**Not Responsible For:**
+
+- Scraping or normalization
+- Incremental delivery (handled via change feed)
 
 ---
 
-### **Change Feed (Application-Level)**
+### **6. Change Feed / SSE API**
 
 **Primary Responsibility:**
 Emit incremental, typed changes when canonical events change.
@@ -245,163 +280,124 @@ Emit incremental, typed changes when canonical events change.
 
 - Observe inserts, updates, and cancellations
 - Produce small delta payloads
-- Decouple real-time delivery from database queries
+- Transport-agnostic (SSE initially, extensible to WebSockets)
 
-**Design Constraints:**
+**Not Responsible For:**
 
-- Transport-agnostic
-- SSE initially, extensible to WebSockets or brokers
-
-This layer prevents tight coupling between frontend and database internals.
+- Scraper orchestration
+- Data persistence
+- Frontend rendering
 
 ---
 
-**Starlette API**
+### **7. Starlette API**
 
 **Primary Responsibility:**
-Expose canonical events to the frontend in a versioned, type-safe way, **and provide a CRUD interface for scraper configurations**.
+Expose canonical events to the frontend in a **versioned, type-safe way**, and provide a CRUD interface for scraper configurations.
 
 **Key Duties:**
 
 - Serve snapshot and incremental event queries
 - Serialize events to JSON using **msgspec models**
-- Enforce type validation on all API outputs
-- Optionally generate JSON Schema from msgspec models for frontend validation
+- Enforce type validation and optionally generate JSON Schema
 - Maintain backward-compatible schema evolution
-- **Expose endpoints for configuration management:**
+- Expose endpoints for configuration management:
   - `GET /scrapers` → list all scrapers
   - `POST /scrapers` → add new scraper
   - `PUT /scrapers/:id` → update scraper
   - `DELETE /scrapers/:id` → disable scraper
 
-- Validate configuration fields (selectors, frequency, URL) before storing in DB
+**Not Responsible For:**
 
-**Design Principles:**
-
-- API is the contract boundary; frontend relies on msgspec-driven models
-- Unknown or new fields are ignored to prevent frontend breakage
-- Configuration changes propagate safely to scrapers via the orchestrator
+- Scraping or direct event deduplication
+- Frontend rendering
 
 ---
 
-### **Svelte SPA (Amended for Editable Scraper Configs)**
+### **8. Svelte SPA (Frontend)**
 
 **Primary Responsibility:**
-Render an interactive, real-time calendar UI **and provide an interface to view and edit scraper configurations**.
+Render an interactive, real-time calendar UI and allow **scraper configuration editing**.
 
 **Key Duties:**
 
-- Consume snapshot data and incremental updates from the Starlette API
-- Apply incremental state changes efficiently for reactive calendar rendering
-- Validate canonical events client-side for UX feedback
+- Consume snapshot and incremental updates from API
+- Apply incremental state changes efficiently
 - Render efficiently for large event sets
-- **Scraper configuration UI:**
-  - List existing scrapers (fetched from API)
-  - Add, edit, or disable scraper configurations
-  - Edit fields such as URL, selectors, frequency, tags, source label
-  - Optional preview or test run button to validate selectors
-  - Form validation for URLs, XPath/CSS selectors, and frequency format
-  - Persist changes via CRUD API calls to Starlette
+- Display and edit scraper configurations: URL, selectors, frequency, tags, etc.
+- Optional preview/test-run button for selectors
+- Form validation for URLs, XPath/CSS selectors, and frequency format
 
-**Resilience Measures:**
+**Operational Characteristics:**
 
-- Tolerates unknown or new fields in event data or configurations
+- Tolerates unknown or new fields in event data
 - Partial updates do not trigger full rerenders
-- Configuration changes are reflected safely in the orchestrator without restarting
+- Changes reflected safely in orchestrator without restart
+
+**Not Responsible For:**
+
+- Fetching or scraping data
+- Event deduplication or normalization
+- Persistent storage
+
+| Component         | Owns Reliability | Owns Correctness | Owns Compliance |
+| ----------------- | ---------------- | ---------------- | --------------- |
+| Scrapers          | ✓                | ✗                | ✗               |
+| Raw Event Store   | ✓                | ✗                | ✗               |
+| dlt Normalization | ✗                | ✓                | ✓               |
+| Postgres Database | ✓                | ✓                | ✓               |
+| API (Starlette)   | ✓                | ✓                | ✓               |
+| Frontend (Svelte) | ✗                | ✗                | ✗               |
 
 ---
 
-## **Responsibility Summary (At a Glance)**
+## **Phased Development Strategy (Merged & Optimized)**
 
-| Layer         | Owns Reliability | Owns Correctness | Owns Compliance |
-| ------------- | ---------------- | ---------------- | --------------- |
-| Scrapers      | ✓                | ✗                | ✗               |
-| Raw Store     | ✓                | ✗                | ✗               |
-| Normalization | ✗                | ✓                | ✓               |
-| Database      | ✓                | ✓                | ✓               |
-| API           | ✓                | ✓                | ✓               |
-| Frontend      | ✗                | ✗                | ✗               |
-
----
-
-## **Development and Deployment Strategy**
-
-### **Development**
-
-- Dockerized:
-  - Postgres
-
-- Host-native:
-  - Starlette API (hot reload)
-  - Svelte SPA (HMR)
-  - Playwright scrapers (headful debugging)
-  - APScheduler (runs within API or as sidecar)
-
-### **Production**
-
-- Fully containerized
-- Secrets managed per environment
-- Cloud Postgres optional
+| Phase                                         | Goal                                    | Key Actions / Features                                                                                                                                                                                                    | Deliverable                                                   |
+| --------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| **Phase 0: MVP API + CLI Debug**              | Fast MVP with live data                 | - Starlette API serves `/events` JSON<br>- Minimal CLI helper to print events<br>- Scrape 1 source (HTTP first)<br>- Deduplicate in-memory<br>- Raw payloads stored locally                                               | Working API + CLI debug for single source                     |
+| **Phase 1: Minimal Svelte frontend**          | Browser view of events                  | - Simple Svelte calendar or list<br>- Static refresh (no streaming)<br>- Consume `/events` JSON                                                                                                                           | Browser displays events                                       |
+| **Phase 2: Canonical Model & Config DB**      | Stable event identity                   | - Define canonical ID strategy<br>- Implement deduplication<br>- Define msgspec models:<br> - `CanonicalEvent`<br> - `ScraperConfig`<br>- Introduce local config DB (SQLite / Postgres)<br>- Setup Alembic for migrations | Type-safe event & scraper config models; dynamic configs      |
+| **Phase 3: API Snapshot & Config CRUD**       | Versioned API & dynamic scraper configs | - Starlette API endpoints:<br> - `GET /events?range=…`<br> - `GET/POST/PUT/DELETE /scrapers`<br>- Validate API output with msgspec<br>- Optional JSON Schema generation for frontend                                      | Predictable, type-safe API; frontend can view & edit scrapers |
+| **Phase 4: Incremental Updates & Scheduling** | Real-time updates                       | - APScheduler reads configs at run-time<br>- Emit incremental canonical updates via change feed<br>- SSE transport to frontend<br>- Frontend reacts to deltas<br>- Safe dynamic scraper configuration                     | Real-time UX; dynamic scraper management                      |
+| **Phase 5: Multi-Source, Tiered Scraping**    | Scale scraping logic                    | - Extend scraper configs to multiple sources<br>- HTTP-first, Playwright fallback<br>- Rate limits & retries per source<br>- Scraper sandboxing for failure isolation                                                     | Multi-source scraping with controlled execution               |
+| **Phase 6: Full Persistence & Versioning**    | Production storage                      | - Migrate raw + canonical stores → Postgres<br>- Deduplication & versioning fully persisted<br>- Historical events & configs tracked                                                                                      | Persistent canonical events and config history                |
+| **Phase 7: Observability & Metrics**          | Operational confidence                  | - Metrics: scrape success, latency, deduplication rate, churn<br>- Logging & alerts for broken scrapers<br>- Schema drift detection<br>- Raw replay tests                                                                 | Observable, monitored pipeline                                |
+| **Phase 8: Scaling & Orchestration**          | High availability                       | - Evaluate Prefect for distributed execution if APScheduler limits exceeded<br>- Horizontal scaling of scrapers/workers<br>- Optional API read replicas                                                                   | Scalable, resilient system                                    |
+| **Phase 9: Full dlt Normalization Pipeline**  | Automated data model                    | - dlt pipeline for normalization, deduplication, versioning<br>- Raw → canonical → change feed fully automated<br>- Replay raw events as test harness                                                                     | Robust, production-ready, replayable pipeline                 |
+| **Phase 10: Frontend Enhancements**           | Advanced UI                             | - Incremental updates in Svelte<br>- Calendar with filtering & search<br>- Visual indicators for updated/canceled events<br>- Safe config editing reflected in orchestrator                                               | Fully reactive, user-friendly frontend                        |
 
 ---
 
-| Phase                                                          | Goal                                            | Key Actions / Features                                                                                                                                                                                                                                                                                                                 | Output / Deliverable                                                       |
-| -------------------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| **Phase 0: CLI JSON MVP**                                      | Quickly see events                              | - Single Python script<br>- Scrape 1 source (HTTP first)<br>- Normalize to minimal canonical fields (`id`, `title`, `date`, `source`)<br>- Deduplicate in-memory<br>- Output JSON to CLI                                                                                                                                               | CLI prints events as JSON                                                  |
-| **Phase 1: Minimal HTTP API + Ingestion Reliability**          | Serve events via HTTP; test scraping robustness | - Wrap Phase 0 in Starlette / FastAPI API<br>- Serve `/events` JSON<br>- Add **raw event store**: append scraped payloads to local JSON/SQLite<br>- Optional: add **Playwright scraper** for JS-heavy source<br>- Add **proxy rotation / rate limiting**<br>- Replayable ingestion                                                      | API serving JSON events; scraping failures logged but non-destructive      |
-| **Phase 2: Simplified Svelte frontend**                        | Display events in browser                       | - Minimal Svelte app fetches `/events` JSON<br>- Simple list or calendar view<br>- Static refresh (no streaming yet)                                                                                                                                                                                                                   | Browser shows events from API                                              |
-| **Phase 3: Canonical Model, Deduplication, and Config Models** | Stable, type-safe event model                   | - Define **canonical event identity** (`id` generation strategy)<br>- Implement **deduplication** (in-memory / local DB)<br>- Define **msgspec models**:<br> - `CanonicalEvent`<br> - `ScraperConfig`<br>- Introduce **local Configuration DB** (SQLite / Postgres)<br>- **Setup Alembic** for schema migrations                        | Stable, type-safe event and scraper config models; dynamic scraper configs |
-| **Phase 4: API Snapshot Layer and Config CRUD**                | Serve canonical events with versioned API       | - Build **Starlette API** endpoints:<br> - `GET /events?range=…` (snapshot)<br> - `GET/POST/PUT/DELETE /scrapers` (config CRUD)<br>- Validate API output with **msgspec models**<br>- Optionally generate JSON Schema for frontend<br>- Backward-compatible schema evolution                                                           | Predictable, type-safe API; frontend can view & edit scrapers              |
-| **Phase 5: Incremental Updates & Scheduling**                  | Real-time updates                               | - **APScheduler** reads scraper configs at run-time<br>- Application-level **change feed** emits incremental canonical updates<br>- **SSE transport** delivers deltas to frontend<br>- Frontend reacts to updates<br>- Frontend allows enabling/disabling scrapers, changing frequency                                                 | Real-time UX; safe dynamic scraper configuration                           |
-| **Phase 6: Multiple Sources + Config-Driven Scraping**         | Scale scraping logic                            | - Extend scraper configs to multiple sources<br>- Dynamic selection of HTTP vs Playwright scraper per source<br>- Enforce **rate limits / retry policies per source**                                                                                                                                                                  | Multi-source scraping with controlled execution                            |
-| **Phase 7: Full Persistence and Versioning**                   | Production-ready storage                        | - Migrate **raw store + canonical store → Postgres**<br>- **Alembic migrations** for full production schema<br>- Deduplication & versioning fully persisted<br>- Historical versions of events & configs                                                                                                                               | Persistent canonical events and config history                             |
-| **Phase 8: Observability, Logging, and Metrics**               | Operational confidence                          | - Add metrics on scraping success/failure, deduplication, latency<br>- Logging & alerts for broken scrapers<br>- Schema drift detection                                                                                                                                                                                                | Observable, monitored pipeline                                             |
-| **Phase 9: Scaling and Orchestration**                         | High availability                               | - Evaluate migration to **Prefect** if concurrency/retry needs exceed APScheduler<br>- Horizontal scaling of scrapers/workers<br>- Optional read replicas for API                                                                                                                                                                       | Scalable, resilient system                                                 |
-| **Phase 10: Full dlt Normalization + Canonicalization**        | Automated, resilient data model                 | - Introduce **dlt pipeline** for normalization, deduplication, versioning<br>- Ensure raw → canonical → change feed fully automated<br>- Optional: replay raw events                                                                                                                                                                   | Robust, replayable, production-ready pipeline                              |
-| **Phase 11: Frontend Enhancements**                            | Advanced UI                                     | - Incremental updates in Svelte<br>- Calendar, filtering, search<br>- Visual indicators of updated/canceled events<br>- Safe config editing reflected in Orchestrator                                                                                                                                                                   | Fully reactive, user-friendly frontend                                     |
+## **Security & Compliance Notes**
+
+- API-level **rate limiting & CORS**
+- Data sanitization in normalization
+- Audit logs for changes
+- Optional authentication for configuration endpoints
+- Explicit data retention timelines
 
 ---
 
-## **Testing, Monitoring, and Maintenance**
+## **Observability & Maintenance**
 
 - Replayable scraper tests using raw HTML snapshots
 - End-to-end pipeline tests
 - Metrics:
-  - Scrape success rate
+  - Scraper success/failure per site
   - Event churn
   - Deduplication effectiveness
   - Stream latency
 
-- Runbooks for site breakage and schema rollback
+- Runbooks for schema drift or site breakage
 
 ---
 
-## **Security and Compliance**
+## **Key Architectural Decisions**
 
-- Rate limiting at scraper and API layers
-- Data sanitization during normalization
-- Explicit data retention timelines
-- Audit logs for data changes
-
----
-
-## **Architecture Assessment & Critique**
-
-### **1. Redundant MVP Phases (Phases 0-2)**
-
-- **Observation:** Phases 0, 1, and 2 propose building a Python script, then wrapping it in Flask, and eventually moving to Starlette.
-- **Critique:** This "throwaway" approach wastes effort. There is no significant overhead in starting with **Starlette (or FastAPI)** immediately for the MVP.
-- **Recommendation:** Merge Phases 0-2. Start directly with the target API framework (Starlette/FastAPI) and a basic frontend to avoid rewriting the transport layer multiple times.
-
-### **2. Operational Complexity (APScheduler vs. Prefect)**
-
-- **Observation:** The plan originally introduced **Prefect** very early.
-- **Critique:** Prefect requires its own infrastructure (Postgres, server/UI). For an MVP with < 50 sources, it is overkill.
-- **Recommendation:** Use **APScheduler** initially. It is a lightweight, in-app scheduler that integrates easily with Starlette. Defer Prefect until distributed execution or complex retry visibility is required (Phase 9).
-
-### **3. Database Schema Evolution (Alembic)**
-
-- **Observation:** The roadmap implied a custom SQL approach but lacked explicit migration planning.
-- **Critique:** Even in early stages, manual schema changes are brittle.
-- **Recommendation:** Use **Alembic** from Phase 3 onwards. It ensures the Postgres schema is version-controlled and allows for safe rollbacks during "schema drift" scenarios.
-
+- Scraping, normalization, and serving are **decoupled**
+- Raw scraped data is **append-only**, not overwritten
+- Canonical events are **versioned**
+- Frontend consumes **snapshots + incremental updates**, not raw DB reads
+- **Alembic** for safe database migrations from Phase 2 onwards
+- APScheduler for MVP; Prefect only if distributed execution is required
