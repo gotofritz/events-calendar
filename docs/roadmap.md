@@ -213,27 +213,44 @@ Persist observed scraper output exactly as received for audit and replay.
 ### **4. dbt Pipeline (Transformation & Deduplication)**
 
 **Primary Responsibility**
-Convert raw observations into validated, canonical domain events using SQL transformations.
+Convert raw observations into canonical domain events using **layered, auditable SQL transformations** with strict separation of concerns.
 
-**Key Duties**
+### **AInternal Responsibility Model**
 
-- Normalize heterogeneous schemas via SQL models
-- Validate required fields and constraints
-- **Heuristic Matching**: Assign IDs via stable upstream ID (if present) OR soft matching (Date + Fuzzy Title)
-- Deduplicate across time and sources
-- Detect semantic changes and emit versions
-- Load canonical state and history atomically
+#### **Layer A: Deterministic Normalization & Validation**
 
-**Operational Characteristics**
+- Schema normalization across heterogeneous sources
+- Type coercion and required-field validation
+- Deterministic field derivation
+- Rejection or quarantine of invalid records
 
-- Idempotent and replay-safe
-- Schema-evolution tolerant
-- Incremental processing of new raw rows
+**Constraints**
 
-**Not Responsible For**
+- No fuzzy logic
+- Fully replayable
+- Deterministic output for identical inputs
 
-- Scraping
-- Frontend delivery
+#### **Layer B: Identity Resolution & Change Detection**
+
+- Assign canonical identity using:
+  - Stable upstream ID when present
+  - Controlled heuristic matching when absent
+
+- Detect semantic changes between versions
+- Emit canonical history records
+
+**Mandatory Explainability Fields**
+
+- `match_strategy` (enum)
+- `match_confidence` (numeric)
+- `match_explanation` (text or JSON)
+- `source_event_fingerprint`
+
+### **Explicit Non-Goals for dbt**
+
+- No opaque or unexplainable merges
+- No irreversible identity decisions
+- No logic that cannot be replayed from raw inputs
 
 ---
 
@@ -359,36 +376,82 @@ Because raw data is **append-only and unpartitioned**, retention is managed via 
 
 ---
 
-### **Audit & Replay Considerations**
+## **Canonical ID Stability Rules**
 
-To preserve debuggability after pruning:
+### **Identity Invariants**
 
-- Canonical history rows store:
-  - Reference to raw row ID or content hash
-  - Normalized diff of changes
+- Canonical Event ID is **immutable once assigned**
+- Canonical events **never split automatically**
+- Automatic merges are allowed only if:
+  - Confidence threshold is exceeded
+  - No conflicts exist on protected fields:
+    - Venue
+    - City
+    - Event date window
 
-- Scraper diagnostics (HTTP status, parse errors) are logged separately
-- Selected raw payloads can be:
-  - Exported before deletion
-  - Retained for specific scrapers marked as “unstable”
+### **Protected Fields**
 
-This ensures:
+Changes to protected fields:
 
-- Scraper bugs can be diagnosed even after raw deletion
-- Canonical correctness is provable without raw payloads
+- Always generate a new canonical version
+- Never trigger implicit identity reassignment
+
+### **Manual Override Mechanism**
+
+Introduce `canonical_identity_overrides` table to support:
+
+- Forced merge
+- Forced separation
+- Manual correction of false positives
+
+Overrides are:
+
+- Explicit
+- Audited
+- Replay-safe
+
+### **Failure Containment Rule**
+
+If identity resolution is ambiguous:
+
+- Prefer duplicate canonical events over false merges
+- Ambiguity is observable and correctable
 
 ---
 
 ### **Kill Switch Interaction**
 
-When the **kill switch** is enabled:
+### **Kill Switch Guarantees**
 
-- All scraper execution halts
-- dbt continues processing existing raw data
-- Retention and pruning jobs continue to run
-- System enters a **read-only ingestion state**
+When the kill switch is enabled:
 
-This allows safe maintenance without data loss.
+- No new scraper jobs are scheduled
+- Scheduler dispatch loop halts immediately
+- Kill switch state is stored in the database and cached by the orchestrator
+- Kill switch state is exposed via API and UI
+
+### **In-Flight Job Handling**
+
+- In-flight scraper jobs are:
+  - Allowed to complete within a configurable grace period
+  - Forcibly terminated after grace period expiration
+
+- Playwright sessions are explicitly torn down
+- Partial raw writes are either:
+  - Fully committed, or
+  - Rolled back and logged as aborted
+
+### **Subsystem Behavior Under Kill Switch**
+
+- Scrapers: halted
+- Orchestrator: paused
+- dbt pipeline: continues processing existing raw data
+- Retention and pruning jobs: continue
+- API: read/write for configs and canonical data remains available
+
+### **Operational Mode**
+
+System enters a **read-only ingestion state** with full visibility and no data loss risk.
 
 ---
 
