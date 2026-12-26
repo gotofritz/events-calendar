@@ -1,3 +1,6 @@
 # Created by frip discover. Declare or correct component functions here.
 # "unknown" means not decided yet: detection still applies.
 components: {}
+synced:
+  .:
+    github/settings: {version: 1, path: infra/modules/repository/main.tf}
