@@ -46,7 +46,5 @@ Later: live updates (#8), more than one process (#9).
 ## Only here
 
 - There is no `Makefile`, so no `make qa`, until there is code.
-- frip manages `infra/` except `main.tf` and `imports.tf`, and the workflows `pr-title.yml` and
-  `terraform.yml`: don't edit them here.
 - The repository's settings are in `infra/main.tf` (Terraform): change them there, not on
   GitHub. A PR that touches it gets a plan, and the merge to `main` applies it.
