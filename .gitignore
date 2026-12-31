@@ -1,7 +1,45 @@
+# frip:begin tooling/gitignore
+# macOS and editors
+.DS_Store
+.idea/
+*.swp
+# Secrets and local settings
+.env
+.envrc
+.claude/settings.local.json
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+.coverage.*
+htmlcov/
+badge-out/
+# JavaScript
+node_modules/
+*.tsbuildinfo
+.eslintcache
+# Go
+*.coverprofile
+go.work
+go.work.sum
+# Swift
+.build/
+.swiftpm/
+xcuserdata/
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+# frip:end tooling/gitignore
+
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
 # dependencies
-node_modules
 /.pnp
 .pnp.js
 
@@ -22,7 +60,6 @@ next-env.d.ts
 /build
 
 # misc
-.DS_Store
 *.pem
 
 # debug
@@ -33,17 +70,10 @@ yarn-error.log*
 
 # local env files
 # do not commit any .env files to git, except for the .env.example file. https://create.t3.gg/en/usage/env-variables#using-environment-variables
-.env
 .env*.local
 
 # vercel
 .vercel
-
-# typescript
-*.tsbuildinfo
-
-# idea files
-.idea
 
 /.vscode
 !.vscode/launch.json
