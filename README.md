@@ -1,5 +1,8 @@
 # Events Calendar
 
+> **Status: planning.** This page describes an earlier version, in Next.js, whose code is gone. The new
+> one is not built yet: its design is in [`openspec/changes/`](openspec/changes/).
+
 A modern, full-stack events calendar application built with the T3 Stack, featuring both web UI and REST API access for CLI tools.
 
 ## 🚀 Features
@@ -541,15 +544,11 @@ The seed script creates:
 
 ## 🤝 Contributing
 
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit changes (`git commit -m 'Add amazing feature'`)
-4. Push to branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## 📄 License
 
-This project is licensed under the MIT License.
+[MIT](LICENSE).
 
 ## 🙋‍♂️ Support
 
